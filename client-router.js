@@ -141,15 +141,19 @@ class MinPriorityQueue {
 /* --------------------------------------------------------------------------
    Géométrie Sphérique
    -------------------------------------------------------------------------- */
+function haversineCoords(lng1, lat1, lng2, lat2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const sinLat = Math.sin(dLat * 0.5);
+  const sinLng = Math.sin(dLng * 0.5);
+  const x = sinLat * sinLat + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * sinLng * sinLng;
+  return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, x)));
+}
+
 function haversineMeters(a, b) {
   if (!a || !b) return 0;
-  const rad = Math.PI / 180;
-  const dLat = (b[1] - a[1]) * rad;
-  const dLng = (b[0] - a[0]) * rad;
-  const sinLat = Math.sin(dLat / 2);
-  const sinLng = Math.sin(dLng / 2);
-  const x = sinLat * sinLat + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * sinLng * sinLng;
-  return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, x)));
+  return haversineCoords(a[0], a[1], b[0], b[1]);
 }
 
 function calculateBearing(p1, p2) {
@@ -1053,9 +1057,19 @@ async function bidirectionalAStar(graph, s, t, opts = {}) {
   if (s === t) return [];
   const n = graph.n;
   const { lng, lat } = graph;
+  const sLng = lng[s], sLat = lat[s];
+  const tLng = lng[t], tLat = lat[t];
 
-  const dTo = (v, target) => haversineMeters([lng[v], lat[v]], [lng[target], lat[target]]);
-  const pi = (v) => 0.5 * lb * (dTo(v, t) - dTo(v, s));
+  const piCache = new Float64Array(n).fill(NaN);
+  const pi = (v) => {
+    let val = piCache[v];
+    if (Number.isNaN(val)) {
+      const vLng = lng[v], vLat = lat[v];
+      val = 0.5 * lb * (haversineCoords(vLng, vLat, tLng, tLat) - haversineCoords(vLng, vLat, sLng, sLat));
+      piCache[v] = val;
+    }
+    return val;
+  };
 
   const gF = new Float64Array(n).fill(Infinity);
   const gB = new Float64Array(n).fill(Infinity);
@@ -1095,7 +1109,11 @@ async function bidirectionalAStar(graph, s, t, opts = {}) {
           parF[u] = e;
           hF.push(u, ng + pi(u));
           if (visualize) explored.push(e.coordinates);
-          if (gB[u] < Infinity && ng + gB[u] < mu) { mu = ng + gB[u]; meet = u; }
+          if (gB[u] < Infinity) {
+            const meetTurn = parB[u] ? computeTurnPenalty(e, parB[u], criterion) : 0;
+            const totalCand = ng + gB[u] + meetTurn;
+            if (totalCand < mu) { mu = totalCand; meet = u; }
+          }
         }
       }
     } else {
@@ -1112,13 +1130,28 @@ async function bidirectionalAStar(graph, s, t, opts = {}) {
           parB[u] = e;
           hB.push(u, ng - pi(u));
           if (visualize) explored.push(e.coordinates);
-          if (gF[u] < Infinity && ng + gF[u] < mu) { mu = ng + gF[u]; meet = u; }
+          if (gF[u] < Infinity) {
+            const meetTurn = parF[u] ? computeTurnPenalty(parF[u], e, criterion) : 0;
+            const totalCand = ng + gF[u] + meetTurn;
+            if (totalCand < mu) { mu = totalCand; meet = u; }
+          }
         }
       }
     }
 
     if (visualize && !window.__algoSkipRequested && (steps % 65 === 0 || performance.now() - lastYield > 16)) {
       lastYield = performance.now();
+      const frontierSample = [];
+      const fStep = Math.max(1, Math.floor(hF.items.length / 45));
+      for (let idx = 0; idx < hF.items.length && frontierSample.length < 45; idx += fStep) {
+        const fn = hF.items[idx];
+        frontierSample.push([lng[fn], lat[fn]]);
+      }
+      const bStep = Math.max(1, Math.floor(hB.items.length / 45));
+      for (let idx = 0; idx < hB.items.length && frontierSample.length < 90; idx += bStep) {
+        const bn = hB.items[idx];
+        frontierSample.push([lng[bn], lat[bn]]);
+      }
       onProgress?.({
         stepsCount: steps,
         elapsedMs: Math.round(lastYield - startTime),
@@ -1126,7 +1159,7 @@ async function bidirectionalAStar(graph, s, t, opts = {}) {
         exploredCount: steps,
         algoName: "A* bidirectionnel",
         exploredEdges: explored.slice(-260),
-        frontierNodes: [],
+        frontierNodes: frontierSample,
       });
       await new Promise((r) => setTimeout(r, 0));
     }
@@ -1455,7 +1488,7 @@ function buildTurnByTurnInstructions(arg1, arg2, arg3, arg4 = "car") {
         totalRDist += edges[rIdx].distance;
         totalRDur += edges[rIdx].baseDuration;
         const rNode = edges[rIdx].to;
-        if (graph && rIdx < edges.length - 1 && !edges[rIdx + 1].isRoundabout) {
+        if (graph && rIdx < edges.length - 1 && edges[rIdx + 1].isRoundabout) {
           const outFromR = graph.out[rNode] || [];
           const exits = outFromR.filter((e) => !e.isRoundabout && e.to !== edges[rIdx].from);
           if (exits.length >= 1) exitCount++;
@@ -1969,8 +2002,8 @@ async function computeMultiCriteriaRoute(
         const lb = lowerBoundPerMeter(mode, criterion);
 
         let ch = null, usedCH = false;
-        // Pour le critère principal sans visualisation, CH accélère les grands graphes
-        if (useContraction && !visualize && graph.live <= ROUTER_CONFIG.chMaxNodes && criterion === "shortest") {
+        // Sur les graphes compacts, CH démontre la contraction hiérarchique rapide
+        if (useContraction && !visualize && graph.live <= 6500 && (criterion === "fastest" || criterion === "shortest")) {
           ch = await ContractionHierarchy.build(graph, null);
         }
 

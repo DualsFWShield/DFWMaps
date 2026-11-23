@@ -716,9 +716,15 @@ input:focus {
   transition: all var(--transition-fast);
 }
 
-.suggest li:hover {
+.suggest li:hover,
+.suggest li.is-focused {
   background: var(--surface-hover);
   transform: translateX(2px);
+}
+
+.suggest li.is-focused {
+  outline: 1.5px solid var(--primary);
+  outline-offset: -1.5px;
 }
 
 .suggest-item-icon {
@@ -2906,8 +2912,177 @@ body.navigating .user-dot::after {
 }
 
 /* ==========================================================================
-   Accessibilité (A11y) & Préférences utilisateur
+   Accessibilité (A11y), Barre de Répartition, Menu Contextuel & Toast
    ========================================================================== */
+
+.route-breakdown-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.route-breakdown-track {
+  display: flex;
+  height: 6px;
+  width: 100%;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: var(--surface-subtle);
+  gap: 2px;
+}
+
+.breakdown-seg {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 300ms var(--ease);
+}
+
+.route-breakdown-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.breakdown-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.breakdown-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.route-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.btn-tool-chip {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-tool-chip:hover {
+  background: var(--surface-hover);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.btn-tool-chip svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+/* Menu contextuel clic-droit sur la carte */
+.map-context-menu {
+  position: fixed;
+  z-index: 1100;
+  min-width: 215px;
+  padding: 6px;
+  background: var(--surface);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xl);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: slideFadeDown 140ms var(--ease);
+}
+
+.ctx-coords-header {
+  padding: 5px 10px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.ctx-menu-item:hover {
+  background: var(--surface-hover);
+  color: var(--primary);
+}
+
+.ctx-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 4px;
+}
+
+/* Toast Notification Flottante */
+.toast-notification {
+  position: fixed;
+  z-index: 1250;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border-radius: var(--radius-full);
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--shadow-xl);
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: slideFadeDown 180ms var(--ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

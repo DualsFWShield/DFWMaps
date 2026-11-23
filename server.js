@@ -181,8 +181,10 @@ const server = http.createServer((req,res)=>{
   fs.stat(safePath,(err,stats)=>{
     if(err||!stats.isFile()){res.statusCode=404;res.end("Not Found");return;}
     const ext = path.extname(safePath).toLowerCase();
+    const baseName = path.basename(safePath).toLowerCase();
     res.setHeader("Content-Type", MIME[ext]||"application/octet-stream");
-    res.setHeader("Cache-Control", ext===".html"?"no-cache":"public, max-age=31536000, immutable");
+    const isMutableAsset = [".html", ".js", ".mjs", ".css", ".webmanifest", ".json"].includes(ext) || baseName === "sw.js";
+    res.setHeader("Cache-Control", isMutableAsset ? "no-cache, must-revalidate" : "public, max-age=31536000, immutable");
     fs.createReadStream(safePath).pipe(res);
   });
 });

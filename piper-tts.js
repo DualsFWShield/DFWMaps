@@ -562,49 +562,54 @@ class PiperTTSManager {
 
     const currentProfile = this.voices.find((v) => v.id === this.voiceName) || {};
     const targetGender = currentProfile.gender || "female";
-    const cacheKey = `${this.voiceName}::${text}`;
+    const rateVal = Math.max(0.6, Math.min(1.5, Number(options.rate || this.voiceRate) || 1.0));
+    const pitchVal = Math.max(0.6, Math.min(1.5, Number(options.pitch || this.voicePitch) || 1.0));
+    const cacheKey = `${this.voiceName}::${rateVal.toFixed(2)}::${text}`;
 
-    // 1. Lecture instantanée depuis le cache audio mémoire (latence = 0 ms)
-    if (this.audioCache.has(cacheKey)) {
+    // 1. Lecture instantanée depuis le cache audio mémoire (latence = 0 ms) si voix Piper sélectionnée
+    if (!this.selectedVoiceURI && this.audioCache.has(cacheKey)) {
       const cachedBuffer = this.audioCache.get(cacheKey);
       if (this._playAudioBuffer(cachedBuffer, { ...options, onEnd: onComplete })) {
         return;
       }
     }
 
-    // 2. Moteur neuronal Piper natif ONNX via /api/tts
-    try {
-      const rateVal = options.rate || this.voiceRate || 1.0;
-      const audioUrl = `/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(this.voiceName)}&rate=${rateVal}`;
-      const res = await fetch(audioUrl);
+    // 2. Moteur neuronal Piper natif ONNX via /api/tts (uniquement si aucune voix Web Speech n'est forcée)
+    if (!this.selectedVoiceURI && this.backendAvailable) {
+      try {
+        const audioUrl = `/api/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(this.voiceName)}&rate=${rateVal}`;
+        const res = await fetch(audioUrl);
 
-      if (res.ok && res.headers.get("content-type")?.includes("audio/wav")) {
-        const arrayBuffer = await res.arrayBuffer();
-        if (this.audioCtx) {
-          if (this.audioCtx.state === "suspended") await this.audioCtx.resume();
-          const decodedBuffer = await this.audioCtx.decodeAudioData(arrayBuffer);
+        if (res.ok && res.headers.get("content-type")?.includes("audio/wav")) {
+          const arrayBuffer = await res.arrayBuffer();
+          if (this.audioCtx) {
+            if (this.audioCtx.state === "suspended") await this.audioCtx.resume();
+            const decodedBuffer = await this.audioCtx.decodeAudioData(arrayBuffer);
 
-          // Mémorisation en cache
-          if (this.audioCache.size > 80) {
-            const firstKey = this.audioCache.keys().next().value;
-            this.audioCache.delete(firstKey);
+            // Mémorisation en cache
+            if (this.audioCache.size > 80) {
+              const firstKey = this.audioCache.keys().next().value;
+              this.audioCache.delete(firstKey);
+            }
+            this.audioCache.set(cacheKey, decodedBuffer);
+
+            this.backendAvailable = true;
+            this.backendEngine = "piper-native";
+            this._playAudioBuffer(decodedBuffer, { ...options, onEnd: onComplete });
+            return;
           }
-          this.audioCache.set(cacheKey, decodedBuffer);
-
-          this.backendAvailable = true;
-          this.backendEngine = "piper-native";
-          this._playAudioBuffer(decodedBuffer, { ...options, onEnd: onComplete });
-          return;
         }
+      } catch {
+        // Serveur injoignable ou en erreur, bascule transparente sur le moteur HD
       }
-    } catch {
-      // Serveur injoignable ou en erreur, bascule transparente sur le moteur HD
     }
 
     // 3. Moteur Web Speech HD (Voix neuronales naturelles du navigateur)
     if ("speechSynthesis" in window) {
       this.backendEngine = "web-speech-hd";
       const u = new SpeechSynthesisUtterance(text);
+      u.rate = rateVal;
+      u.pitch = pitchVal;
       const allWebVoices = window.speechSynthesis.getVoices() || [];
 
       let matchedVoice = null;
@@ -636,13 +641,41 @@ class PiperTTSManager {
       this.currentUtterance = u;
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
+    } else {
+      onComplete();
     }
+  }
+
+  /**
+   * Émet un double bip sonore discret dans le cockpit en cas de dépassement de la limitation de vitesse
+   */
+  playSpeedAlertChime() {
+    if (!this.audioCtx) return;
+    try {
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      const now = this.audioCtx.currentTime;
+      [880, 1174.66].forEach((freq, idx) => {
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.12);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.13);
+      });
+    } catch {}
   }
 
   testVoice(voiceId = null) {
     if (voiceId) this.setVoice(voiceId);
-    const active = this.voices.find((v) => v.id === this.voiceName);
-    const label = active?.label || "Piper";
+    const status = this.getEngineStatus();
+    const label = (status?.voiceLabel || "Piper").split("·")[0].trim();
     this.speak(
       `Guidage vocal ${label} activé. Dans 300 mètres, au rond-point, prenez la deuxième sortie sur l'avenue de la République.`,
       { force: true }

@@ -37,6 +37,8 @@ const state = {
   useContraction: safeStorage.getItem("mon_maps_use_ch") !== "false",
   announceRoundabouts: safeStorage.getItem("mon_maps_roundabouts") !== "false",
   announceCarrefours: safeStorage.getItem("mon_maps_carrefours") !== "false",
+  speedAlert: safeStorage.getItem("mon_maps_speed_alert") !== "false",
+  lastSpeedAlertTime: 0,
 };
 
 const markers = {
@@ -78,6 +80,28 @@ function calcBearing(a, b) {
   const x = Math.cos(a[1] * rad) * Math.sin(b[1] * rad) -
             Math.sin(a[1] * rad) * Math.cos(b[1] * rad) * Math.cos((b[0] - a[0]) * rad);
   return (Math.atan2(y, x) * (180 / Math.PI) + 360) % 360;
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+let toastTimer = null;
+function showToast(text, durationMs = 2800) {
+  if (!text) return;
+  const toast = $("toast-notification");
+  if (!toast) return;
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, durationMs);
 }
 
 const say = (text) => {
@@ -600,11 +624,28 @@ $("toggle-3d-btn")?.addEventListener("click", () => {
 });
 
 const layersModal = $("layers-modal");
-$("layers")?.addEventListener("click", () => {
+$("layers")?.addEventListener("click", (e) => {
+  e.stopPropagation();
   if (layersModal.hasAttribute("open")) layersModal.removeAttribute("open");
   else layersModal.setAttribute("open", "");
 });
 $("close-layers")?.addEventListener("click", () => layersModal.removeAttribute("open"));
+document.addEventListener("click", (e) => {
+  if (layersModal?.hasAttribute("open") && !layersModal.contains(e.target) && e.target !== $("layers") && !$("layers")?.contains(e.target)) {
+    layersModal.removeAttribute("open");
+  }
+  const ctxMenu = $("map-context-menu");
+  if (ctxMenu && !ctxMenu.hidden && !ctxMenu.contains(e.target)) {
+    ctxMenu.hidden = true;
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (layersModal?.hasAttribute("open")) layersModal.removeAttribute("open");
+    const ctxMenu = $("map-context-menu");
+    if (ctxMenu && !ctxMenu.hidden) ctxMenu.hidden = true;
+  }
+});
 
 document.querySelectorAll(".layer-card").forEach((card) => {
   card.addEventListener("click", () => {
@@ -835,8 +876,15 @@ async function reverse(type, pt, waypointId) {
 
 function renderSuggestItems(items, list, onSelect, isHistory = false) {
   list.replaceChildren();
-  for (const item of items) {
+  list._currentItems = items;
+  list._onSelect = onSelect;
+  list._focusIdx = -1;
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
     const li = document.createElement("li");
+    li.dataset.index = String(idx);
+    li.setAttribute("role", "option");
     li.innerHTML = `
       <div class="suggest-item-icon ${isHistory ? "history-icon" : ""}" aria-hidden="true">
         ${isHistory
@@ -845,14 +893,18 @@ function renderSuggestItems(items, list, onSelect, isHistory = false) {
         }
       </div>
       <div class="suggest-item-text">
-        <span class="suggest-item-main">${item.main}</span>
-        ${item.sub ? `<span class="suggest-item-sub">${item.sub}</span>` : ""}
+        <span class="suggest-item-main">${escapeHtml(item.main)}</span>
+        ${item.sub ? `<span class="suggest-item-sub">${escapeHtml(item.sub)}</span>` : ""}
       </div>
       ${item.dist != null ? `<span class="suggest-dist">${fmtDistance(item.dist)}</span>` : ""}
     `;
+    let triggered = false;
     const selectItem = (e) => {
+      if (e.type === "pointerdown" && e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      if (triggered) return;
+      triggered = true;
       list.hidden = true;
       const chosen = { lng: item.coords[0], lat: item.coords[1], label: item.full };
       addSearchHistory(chosen);
@@ -870,6 +922,17 @@ function attachSuggest(input, list, onSelect) {
   let timer, seq = 0;
   let activeAbortCtrl = null;
 
+  const updateHighlight = (newIdx) => {
+    const children = [...list.querySelectorAll("li")];
+    if (!children.length) return;
+    list._focusIdx = ((newIdx % children.length) + children.length) % children.length;
+    children.forEach((li, i) => {
+      const active = i === list._focusIdx;
+      li.classList.toggle("is-focused", active);
+      if (active) li.scrollIntoView({ block: "nearest" });
+    });
+  };
+
   const showRecentIfEmpty = () => {
     if (input.value.trim().length >= 2) return;
     const hist = getSearchHistory();
@@ -886,6 +949,54 @@ function attachSuggest(input, list, onSelect) {
   };
 
   input.addEventListener("focus", showRecentIfEmpty);
+
+  input.addEventListener("keydown", async (e) => {
+    const items = list._currentItems || [];
+    if (e.key === "ArrowDown") {
+      if (list.hidden && items.length) list.hidden = false;
+      if (!list.hidden && items.length) {
+        e.preventDefault();
+        updateHighlight((list._focusIdx ?? -1) + 1);
+      }
+    } else if (e.key === "ArrowUp") {
+      if (!list.hidden && items.length) {
+        e.preventDefault();
+        updateHighlight((list._focusIdx ?? 0) - 1);
+      }
+    } else if (e.key === "Escape") {
+      if (!list.hidden) {
+        e.preventDefault();
+        list.hidden = true;
+      }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (!list.hidden && items.length) {
+        const idx = list._focusIdx >= 0 ? list._focusIdx : 0;
+        const item = items[idx];
+        if (item) {
+          list.hidden = true;
+          const chosen = { lng: item.coords[0], lat: item.coords[1], label: item.full };
+          addSearchHistory(chosen);
+          onSelect(chosen);
+          return;
+        }
+      }
+      const q = input.value.trim();
+      if (q.length >= 2) {
+        const ref = getProximityRefPoint();
+        try {
+          const fetched = await queryGeocode(q, ref);
+          if (fetched.length) {
+            list.hidden = true;
+            const item = fetched[0];
+            const chosen = { lng: item.coords[0], lat: item.coords[1], label: item.full };
+            addSearchHistory(chosen);
+            onSelect(chosen);
+          }
+        } catch {}
+      }
+    }
+  });
 
   input.addEventListener("input", () => {
     clearTimeout(timer);
@@ -961,11 +1072,15 @@ function handleFavoriteChip(key, labelName) {
     openRoutePanel();
   } else if (state.to) {
     saveFavorite(key, state.to);
-    say(`${labelName} enregistré sur « ${state.to.label.split(",")[0]} ».`);
+    const msg = `${labelName} enregistré sur « ${state.to.label.split(",")[0]} ».`;
+    say(msg);
+    showToast(`⭐ ${msg}`);
   } else {
     openRoutePanel();
     $("to")?.focus();
-    say(`Choisissez une destination pour l'enregistrer comme ${labelName}.`);
+    const msg = `Choisissez une destination pour l'enregistrer comme ${labelName}.`;
+    say(msg);
+    showToast(msg);
   }
 }
 
@@ -974,6 +1089,7 @@ $("fav-home-chip")?.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   safeStorage.removeItem("mon_maps_fav_home");
   say("Favori Maison réinitialisé.");
+  showToast("🏠 Favori Maison réinitialisé.");
 });
 
 $("fav-work-chip")?.addEventListener("click", () => handleFavoriteChip("work", "Travail"));
@@ -981,6 +1097,7 @@ $("fav-work-chip")?.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   safeStorage.removeItem("mon_maps_fav_work");
   say("Favori Travail réinitialisé.");
+  showToast("💼 Favori Travail réinitialisé.");
 });
 
 document.querySelectorAll(".category-chip[data-query]").forEach((chip) => {
@@ -1058,10 +1175,20 @@ function setPoint(key, pt) {
 
   markers[key]?.remove();
   const markerEl = createCustomMarker(key);
-  markers[key] = new maplibregl.Marker({ element: markerEl, anchor: "bottom" })
+  const marker = new maplibregl.Marker({ element: markerEl, anchor: "bottom", draggable: true })
     .setLngLat([pt.lng, pt.lat])
     .addTo(map);
 
+  marker.on("dragend", () => {
+    const ll = marker.getLngLat();
+    const updated = { lng: ll.lng, lat: ll.lat, label: `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}` };
+    state[key] = updated;
+    $(key).value = updated.label;
+    reverse(key, updated);
+    checkAndCompute();
+  });
+
+  markers[key] = marker;
   checkAndCompute();
 }
 
@@ -1141,9 +1268,23 @@ function addWaypoint(coords = null) {
 function updateWaypointMarker(wpId, pt, num) {
   markers.waypoints[wpId]?.remove();
   const markerEl = createCustomMarker("waypoint", num);
-  markers.waypoints[wpId] = new maplibregl.Marker({ element: markerEl, anchor: "bottom" })
+  const marker = new maplibregl.Marker({ element: markerEl, anchor: "bottom", draggable: true })
     .setLngLat([pt.lng, pt.lat])
     .addTo(map);
+
+  marker.on("dragend", () => {
+    const ll = marker.getLngLat();
+    const wpObj = state.waypoints.find((w) => w.id === wpId);
+    if (!wpObj) return;
+    const updated = { lng: ll.lng, lat: ll.lat, label: `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}` };
+    wpObj.pt = updated;
+    const input = document.querySelector(`.waypoint-field[data-waypoint-id="${wpId}"] input`);
+    if (input) input.value = updated.label;
+    reverse("waypoint", updated, wpId);
+    checkAndCompute();
+  });
+
+  markers.waypoints[wpId] = marker;
 }
 
 function renumberWaypoints() {
@@ -1164,8 +1305,15 @@ function updateTimelineConnector() {
 
 $("add-waypoint-btn")?.addEventListener("click", () => addWaypoint());
 
-/* Clic sur la carte pour poser Départ / Destination / Étapes */
+/* Clic & Menu Contextuel sur la carte pour poser Départ / Destination / Étapes / Favoris */
+let contextMenuLngLat = null;
+
 map.on("click", (e) => {
+  const ctxMenu = $("map-context-menu");
+  if (ctxMenu && !ctxMenu.hidden) {
+    ctxMenu.hidden = true;
+    return;
+  }
   if (nav.on) return;
   const hitAlt = map.queryRenderedFeatures(e.point, { layers: ["route-alt-line"] });
   if (hitAlt && hitAlt.length > 0) return;
@@ -1183,6 +1331,66 @@ map.on("click", (e) => {
     addWaypoint(coords);
     openRoutePanel();
   }
+});
+
+map.on("contextmenu", (e) => {
+  if (nav.on) return;
+  const ctxMenu = $("map-context-menu");
+  if (!ctxMenu) return;
+  contextMenuLngLat = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+  const hdr = $("ctx-coords-header");
+  if (hdr) hdr.textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
+  ctxMenu.hidden = false;
+  const x = Math.min(e.point.x, window.innerWidth - 230);
+  const y = Math.min(e.point.y, window.innerHeight - 250);
+  ctxMenu.style.left = `${Math.max(8, x)}px`;
+  ctxMenu.style.top = `${Math.max(8, y)}px`;
+});
+
+map.on("movestart", () => {
+  const ctxMenu = $("map-context-menu");
+  if (ctxMenu && !ctxMenu.hidden) ctxMenu.hidden = true;
+});
+
+document.querySelectorAll("#map-context-menu .ctx-menu-item").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const ctxMenu = $("map-context-menu");
+    if (ctxMenu) ctxMenu.hidden = true;
+    if (!contextMenuLngLat) return;
+    const action = btn.dataset.ctxAction;
+    const coords = {
+      lng: contextMenuLngLat.lng,
+      lat: contextMenuLngLat.lat,
+      label: `${contextMenuLngLat.lat.toFixed(5)}, ${contextMenuLngLat.lng.toFixed(5)}`,
+    };
+
+    if (action === "from") {
+      setPoint("from", coords);
+      reverse("from", coords);
+      openRoutePanel();
+    } else if (action === "to") {
+      setPoint("to", coords);
+      reverse("to", coords);
+      openRoutePanel();
+    } else if (action === "waypoint") {
+      addWaypoint(coords);
+      openRoutePanel();
+    } else if (action === "fav-home" || action === "fav-work") {
+      const key = action === "fav-home" ? "home" : "work";
+      const name = key === "home" ? "Maison" : "Travail";
+      await reverse("fav", coords);
+      saveFavorite(key, coords);
+      showToast(`⭐ ${name} enregistré sur « ${coords.label.split(",")[0]} »`);
+    } else if (action === "copy") {
+      const txt = `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast(`📋 Coordonnées copiées : ${txt}`);
+      } catch {
+        showToast(`📍 Coordonnées : ${txt}`);
+      }
+    }
+  });
 });
 
 /* ---------- Géolocalisation & Marqueur Véhicule ---------- */
@@ -1397,6 +1605,15 @@ async function computeRoutes() {
         features: p.exploredEdges.map((coords) => ({
           type: "Feature",
           geometry: { type: "LineString", coordinates: coords },
+        })),
+      });
+    }
+    if (map.getSource("algo-frontier") && p.frontierNodes?.length) {
+      map.getSource("algo-frontier").setData({
+        type: "FeatureCollection",
+        features: p.frontierNodes.map((coord) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: coord },
         })),
       });
     }
@@ -1627,7 +1844,7 @@ function extractMainViaSummary(steps) {
   const counts = new Map();
   for (const s of steps) {
     const label = (s.name || s.ref || "").trim();
-    if (!label || label === "Route" || label === "Destination") continue;
+    if (!label || label === "Route" || label === "Destination" || label === "Étape") continue;
     counts.set(label, (counts.get(label) || 0) + (s.distance || 0));
   }
   const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
@@ -1635,6 +1852,141 @@ function extractMainViaSummary(steps) {
   const topNames = sorted.slice(0, 2).map((e) => e[0]).join(" · ");
   return `Via ${topNames}`;
 }
+
+function renderRouteBreakdown(steps, totalDistance) {
+  const wrap = $("route-breakdown-wrap");
+  const track = $("route-breakdown-track");
+  const legend = $("route-breakdown-legend");
+  if (!wrap || !track || !legend) return;
+
+  const buckets = {
+    highway: { label: "Autoroute / Voie rapide", color: "#2563eb", dist: 0 },
+    main:    { label: "Axes principaux",         color: "#0ea5e9", dist: 0 },
+    local:   { label: "Réseau urbain",           color: "#64748b", dist: 0 },
+    active:  { label: "Pistes & voies douces",   color: "#10b981", dist: 0 },
+  };
+
+  for (const s of steps || []) {
+    const d = Number(s.distance) || 0;
+    if (d <= 0) continue;
+    const cls = (s.roadClass || "street").toLowerCase();
+    if (cls === "motorway" || cls === "trunk") buckets.highway.dist += d;
+    else if (cls === "primary" || cls === "secondary" || cls === "tertiary") buckets.main.dist += d;
+    else if (["cycleway", "path", "footway", "pedestrian", "track"].includes(cls)) buckets.active.dist += d;
+    else buckets.local.dist += d;
+  }
+
+  const sum = Object.values(buckets).reduce((acc, b) => acc + b.dist, 0) || totalDistance || 0;
+  if (sum <= 0) {
+    wrap.hidden = true;
+    return;
+  }
+
+  track.replaceChildren();
+  legend.replaceChildren();
+
+  for (const b of Object.values(buckets)) {
+    const pct = Math.round((b.dist / sum) * 100);
+    if (pct < 2) continue;
+
+    const seg = document.createElement("div");
+    seg.className = "breakdown-seg";
+    seg.style.width = `${pct}%`;
+    seg.style.background = b.color;
+    seg.title = `${b.label} : ${pct}%`;
+    track.appendChild(seg);
+
+    const item = document.createElement("span");
+    item.className = "breakdown-legend-item";
+    item.innerHTML = `<span class="breakdown-dot" style="background:${b.color}"></span><span>${b.label} <b>${pct}%</b></span>`;
+    legend.appendChild(item);
+  }
+
+  wrap.hidden = !track.children.length;
+}
+
+function buildShareableRouteUrl() {
+  const url = new URL(window.location.href.split("?")[0]);
+  if (state.from) url.searchParams.set("from", `${state.from.lat.toFixed(5)},${state.from.lng.toFixed(5)},${state.from.label || "Départ"}`);
+  if (state.to) url.searchParams.set("to", `${state.to.lat.toFixed(5)},${state.to.lng.toFixed(5)},${state.to.label || "Arrivée"}`);
+  const validWps = state.waypoints.filter((w) => w.pt).map((w) => `${w.pt.lat.toFixed(5)},${w.pt.lng.toFixed(5)}`);
+  if (validWps.length) url.searchParams.set("via", validWps.join(";"));
+  url.searchParams.set("mode", state.mode);
+  url.searchParams.set("criterion", state.criterion);
+  return url.toString();
+}
+
+async function shareCurrentRoute() {
+  if (!state.activeRoute || !state.from || !state.to) return;
+  const shareUrl = buildShareableRouteUrl();
+  const title = `Itinéraire Mon Maps : ${state.from.label.split(",")[0]} → ${state.to.label.split(",")[0]}`;
+  const text = `${title} (${fmtDuration(state.activeRoute.duration)} · ${fmtDistance(state.activeRoute.distance)})`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url: shareUrl });
+      return;
+    } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showToast("🔗 Lien de l'itinéraire copié dans le presse-papiers !");
+  } catch {
+    showToast("🔗 Lien prêt : " + shareUrl);
+  }
+}
+
+function exportCurrentRouteGpx() {
+  const r = state.activeRoute;
+  if (!r || !r.geometry?.coordinates?.length) return;
+  const coords = r.geometry.coordinates;
+  const steps = r.legs?.flatMap((l) => l.steps || []) || [];
+  const fromName = escapeHtml(state.from?.label?.split(",")[0] || "Depart");
+  const toName = escapeHtml(state.to?.label?.split(",")[0] || "Destination");
+  const routeTitle = `${fromName} vers ${toName}`;
+
+  const rtePts = steps
+    .filter((s) => Array.isArray(s.location) && s.location.length >= 2)
+    .map((s) => `    <rtept lat="${s.location[1].toFixed(6)}" lon="${s.location[0].toFixed(6)}"><name>${escapeHtml(s.maneuver?.instruction || s.name || "Etape")}</name></rtept>`)
+    .join("\n");
+
+  const trkPts = coords
+    .map((c) => `      <trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}"></trkpt>`)
+    .join("\n");
+
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Mon Maps 3D" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${routeTitle}</name>
+    <desc>Distance: ${fmtDistance(r.distance)} - Duree: ${fmtDuration(r.duration)} (${state.mode} / ${state.criterion})</desc>
+    <time>${new Date().toISOString()}</time>
+  </metadata>
+  <rte>
+    <name>${routeTitle} (Instructions)</name>
+${rtePts}
+  </rte>
+  <trk>
+    <name>${routeTitle}</name>
+    <trkseg>
+${trkPts}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+  const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `mon-maps-${state.mode}-${Date.now()}.gpx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast("📥 Fichier GPX téléchargé !");
+}
+
+$("share-route-btn")?.addEventListener("click", shareCurrentRoute);
+$("export-gpx-btn")?.addEventListener("click", exportCurrentRouteGpx);
 
 function showCurrentRoute(fit = false, forcedRoute = null) {
   if (forcedRoute) {
@@ -1709,6 +2061,7 @@ function showCurrentRoute(fit = false, forcedRoute = null) {
   const allSteps = r.legs.flatMap((leg) => leg.steps || []);
   const viaEl = $("route-via-text");
   if (viaEl) viaEl.textContent = extractMainViaSummary(allSteps);
+  renderRouteBreakdown(allSteps, r.distance);
 
   $("min-mode-icon").textContent = state.mode === "car" ? "🚗" : state.mode === "bike" ? "🚲" : "🚶";
   $("min-duration").textContent = fmtDuration(r.duration);
@@ -1811,7 +2164,7 @@ function loadRoute(r) {
     }];
   }
 
-  nav.ends = nav.steps.map((s) => (acc += (s.distance || 50) * scale));
+  nav.ends = nav.steps.map((s) => (acc += (typeof s.distance === "number" ? s.distance : 0) * scale));
 }
 
 function snap(pos) {
@@ -1928,6 +2281,14 @@ function updateSpeedometerGauge(speedKmh, speedLimit) {
     const isWarn = !isOver && speedKmh >= speedLimit - 3;
     gauge.classList.toggle("speeding", isOver);
     gauge.classList.toggle("speed-warning", isWarn);
+
+    if (nav.on && state.speedAlert && nav.voice && speedKmh > speedLimit + 5) {
+      const now = Date.now();
+      if (now - (state.lastSpeedAlertTime || 0) > 15000) {
+        state.lastSpeedAlertTime = now;
+        window.PiperTTS?.playSpeedAlertChime?.();
+      }
+    }
   }
 }
 
@@ -2234,14 +2595,12 @@ function onFix(p) {
   const toNext = Math.max(0, (nav.ends[i] || 0) - s.along);
   const instructionText = next?.maneuver?.instruction || (next?.name ? `Prenez ${next.name}` : "Continuez tout droit");
 
-  // Nom de la rue actuelle dans la pilule inférieure (utilise la rue effectivement empruntée ou la plus proche en avant)
+  // Nom de la rue actuelle dans la pilule inférieure (utilise la rue effectivement empruntée)
   const streetEl = $("current-street-name");
   if (streetEl) {
-    let streetName = currentStep?.name && currentStep.name !== "Route" ? currentStep.name : (next?.name && next.name !== "Route" ? next.name : "Sur l'itinéraire");
-    if (next?.name && next.name !== "Route" && toNext > 150) {
-      streetName = next.name;
-    }
-    streetEl.textContent = streetName;
+    const curName = currentStep?.name && currentStep.name !== "Route" && currentStep.name !== "Destination" ? currentStep.name : "";
+    const nxtName = next?.name && next.name !== "Route" && next.name !== "Destination" ? next.name : "";
+    streetEl.textContent = curName || nxtName || "Sur l'itinéraire";
   }
 
   // Limitation de vitesse et jauge circulaire SVG
@@ -2290,7 +2649,7 @@ function onFix(p) {
     const now = Date.now();
     const elapsed = now - (nav.lastSpeakTime || 0);
 
-    if (isRoundabout) {
+    if (isRoundabout && state.announceRoundabouts) {
       const exit = next?.maneuver?.exit || 1;
       if (toNext <= 220 && toNext > 80 && !nav.said.has(`${stepKey}-r200`)) {
         if (elapsed > 2000) {
@@ -2532,6 +2891,7 @@ function openSettingsModal() {
 
   if ($("settings-announce-roundabouts")) $("settings-announce-roundabouts").checked = state.announceRoundabouts;
   if ($("settings-announce-carrefours")) $("settings-announce-carrefours").checked = state.announceCarrefours;
+  if ($("settings-speed-alert")) $("settings-speed-alert").checked = state.speedAlert;
 
   updateVoiceEngineUI();
   modal.showModal();
@@ -2619,6 +2979,11 @@ $("settings-announce-carrefours")?.addEventListener("change", (e) => {
   safeStorage.setItem("mon_maps_carrefours", String(e.target.checked));
 });
 
+$("settings-speed-alert")?.addEventListener("change", (e) => {
+  state.speedAlert = e.target.checked;
+  safeStorage.setItem("mon_maps_speed_alert", String(e.target.checked));
+});
+
 syncAlgoUI();
 populateVoiceSelect();
 
@@ -2650,22 +3015,70 @@ $("mute")?.addEventListener("click", () => {
 window.addEventListener("resize", () => map?.resize());
 window.addEventListener("orientationchange", () => setTimeout(() => map?.resize(), 150));
 
-// Mode Démo Drive via paramètre URL (?drive=1)
-if (new URLSearchParams(window.location.search).has("drive")) {
-  document.body.classList.add("navigating");
-  if ($("banner-dist")) $("banner-dist").textContent = "180 m";
-  if ($("banner-text")) $("banner-text").textContent = "Serrez à droite vers Avenue Louise";
-  if ($("eta")) $("eta").textContent = "18:42";
-  if ($("eta-remaining-badge")) $("eta-remaining-badge").textContent = "14 min";
-  if ($("eta-sub")) $("eta-sub").textContent = "9.4 km restants · Trajet optimal";
-  updateSpeedometerGauge(48, 50);
+// Gestion des raccourcis PWA, liens profonds d'itinéraires & mode Démo Drive
+function handleInitialUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+
+  if (params.has("drive")) {
+    document.body.classList.add("navigating");
+    if ($("banner-dist")) $("banner-dist").textContent = "180 m";
+    if ($("banner-text")) $("banner-text").textContent = "Serrez à droite vers Avenue Louise";
+    if ($("eta")) $("eta").textContent = "18:42";
+    if ($("eta-remaining-badge")) $("eta-remaining-badge").textContent = "14 min";
+    if ($("eta-sub")) $("eta-sub").textContent = "9.4 km restants · Trajet optimal";
+    updateSpeedometerGauge(48, 50);
+    return;
+  }
+
+  if (params.get("action") === "route") {
+    openRoutePanel();
+  }
+
+  const favKey = params.get("fav");
+  if (favKey === "home" || favKey === "work") {
+    handleFavoriteChip(favKey, favKey === "home" ? "Maison" : "Travail");
+  }
+
+  const parseCoordParam = (raw, fallbackLabel) => {
+    if (!raw) return null;
+    const parts = raw.split(",");
+    if (parts.length < 2) return null;
+    const lat = parseFloat(parts[0]);
+    const lng = parseFloat(parts[1]);
+    if (isNaN(lat) || isNaN(lng)) return null;
+    const label = parts.slice(2).join(",").trim() || `${lat.toFixed(5)}, ${lng.toFixed(5)}` || fallbackLabel;
+    return { lng, lat, label };
+  };
+
+  const fromPt = parseCoordParam(params.get("from"), "Départ");
+  const toPt = parseCoordParam(params.get("to"), "Destination");
+  const modeParam = params.get("mode");
+  const critParam = params.get("criterion");
+
+  if (modeParam && MODES[modeParam]) {
+    state.mode = modeParam;
+    for (const btn of document.querySelectorAll("#modes button")) {
+      const isSel = btn.dataset.mode === state.mode;
+      btn.setAttribute("aria-pressed", String(isSel));
+      btn.setAttribute("aria-selected", String(isSel));
+    }
+  }
+  if (critParam && ["fastest", "shortest", "eco", "nohighway"].includes(critParam)) {
+    state.criterion = critParam;
+    updateCriteriaUI();
+  }
+
+  const viaRaw = params.get("via");
+  if (viaRaw) {
+    for (const chunk of viaRaw.split(";")) {
+      const wp = parseCoordParam(chunk, "Étape");
+      if (wp) addWaypoint(wp);
+    }
+  }
+
+  if (fromPt) setPoint("from", fromPt);
+  if (toPt) setPoint("to", toPt);
+  if (fromPt || toPt) openRoutePanel();
 }
 
-/* ---------- Enregistrement du Service Worker PWA ---------- */
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js?v=19")
-      .then((reg) => reg.update())
-      .catch(() => {});
-  });
-}
+map.once("load", handleInitialUrlParams);

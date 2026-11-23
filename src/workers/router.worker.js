@@ -1,6 +1,6 @@
 // Web Worker ESM: moteur de routage hybride CH + A* bidirectionnel
-import { ROUTER_CONFIG } from "../src/config/router.js";
-import { haversineMeters, calculateBearing } from "../src/utils/geo.js";
+import { ROUTER_CONFIG } from "../config/router.js";
+import { haversineMeters, calculateBearing } from "../utils/geo.js";
 
 const ROAD_PROPERTIES = {
   motorway:    { baseSpeed: 130, carSpeed: 120, fuelDrag: 1.35, hierarchy: 1, label: "Autoroute" },

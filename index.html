@@ -280,6 +280,12 @@
           <span id="route-via-text">Itinéraire optimal calculé</span>
         </div>
 
+        <!-- Répartition visuelle du type de réseau routier -->
+        <div id="route-breakdown-wrap" class="route-breakdown-wrap" hidden>
+          <div id="route-breakdown-track" class="route-breakdown-track"></div>
+          <div id="route-breakdown-legend" class="route-breakdown-legend"></div>
+        </div>
+
         <div class="route-actions-row">
           <button id="start" type="button" class="btn-primary-action">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="start-icon" aria-hidden="true">
@@ -297,6 +303,23 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
+          </button>
+        </div>
+
+        <!-- Outils rapides : Partage de lien & Export GPX -->
+        <div class="route-tools-row">
+          <button id="share-route-btn" type="button" class="btn-tool-chip" title="Copier ou partager le lien direct vers cet itinéraire">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+            </svg>
+            <span>Partager le trajet</span>
+          </button>
+          <button id="export-gpx-btn" type="button" class="btn-tool-chip" title="Télécharger la trace GPS au format .GPX">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Exporter GPX</span>
           </button>
         </div>
       </div>
@@ -679,10 +702,33 @@
               <small>Affiche les voies recommandées et le bandeau « Puis » lors de manœuvres rapprochées.</small>
             </span>
           </label>
+
+          <label class="setting-checkbox-row">
+            <input type="checkbox" id="settings-speed-alert" checked>
+            <span class="checkbox-text">
+              <b>Alerte sonore de dépassement de limitation de vitesse</b>
+              <small>Émet un double bip discret dans le cockpit en cas de survitesse.</small>
+            </span>
+          </label>
         </div>
       </div>
     </div>
   </dialog>
+
+  <!-- Menu contextuel clic-droit sur la carte -->
+  <div id="map-context-menu" class="map-context-menu" role="menu" hidden>
+    <div id="ctx-coords-header" class="ctx-coords-header">--.-----, --.-----</div>
+    <button type="button" class="ctx-menu-item" data-ctx-action="from" role="menuitem">🟢 Définir comme départ</button>
+    <button type="button" class="ctx-menu-item" data-ctx-action="waypoint" role="menuitem">🟣 Ajouter comme étape</button>
+    <button type="button" class="ctx-menu-item" data-ctx-action="to" role="menuitem">🔴 Définir comme destination</button>
+    <div class="ctx-divider"></div>
+    <button type="button" class="ctx-menu-item" data-ctx-action="fav-home" role="menuitem">🏠 Enregistrer comme Maison</button>
+    <button type="button" class="ctx-menu-item" data-ctx-action="fav-work" role="menuitem">💼 Enregistrer comme Travail</button>
+    <button type="button" class="ctx-menu-item" data-ctx-action="copy" role="menuitem">📋 Copier les coordonnées GPS</button>
+  </div>
+
+  <!-- Notification Toast Flottante -->
+  <div id="toast-notification" class="toast-notification" role="status" aria-live="polite" hidden></div>
 
   <!-- Barre Inférieure du Cockpit de Conduite (Progression + ETA + Contrôles Directs) -->
   <div id="navbar">
@@ -745,7 +791,7 @@
   <script>
     if("serviceWorker" in navigator){
       window.addEventListener("load",()=>{
-        navigator.serviceWorker.register("sw.js?v=21").then(r=>r.update()).catch(()=>{});
+        navigator.serviceWorker.register("sw.js?v=22").then(r=>r.update()).catch(()=>{});
       });
     }
   </script>

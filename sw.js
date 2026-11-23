@@ -1,5 +1,5 @@
-const VERSION = "mon-maps-v21";
-const TILE_CACHE = "mon-maps-tiles-v21";
+const VERSION = "mon-maps-v22";
+const TILE_CACHE = "mon-maps-tiles-v22";
 const SHELL_CACHE = VERSION;
 const MAX_TILES = 950;
 
@@ -11,8 +11,10 @@ const SHELL = [
   "client-router.js",
   "app.js",
   "manifest.webmanifest",
+  "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
 ];
 
 const LIB_HOSTS = ["unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com"];
@@ -65,7 +67,8 @@ self.addEventListener("fetch", (e)=>{
 
 async function staleWhileRevalidate(req){
   const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(req, {ignoreSearch:true});
+  const isSameOrigin = new URL(req.url).origin === location.origin;
+  const cached = await cache.match(req, {ignoreSearch: isSameOrigin});
   const fetchPromise = fetch(req).then(res=>{
     if(res && (res.ok || res.type==="opaque")){
       cache.put(req, res.clone());
