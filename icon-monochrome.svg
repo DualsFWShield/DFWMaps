@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <mask id="dfws-mono-cut-dfwmaps">
+      <rect width="1024" height="1024" fill="black" />
+      <g fill="white">
+        <ellipse cx="512" cy="702" rx="184" ry="62" fill="none" stroke="white" stroke-width="32" />
+      </g>
+      <g fill="black" stroke="black" stroke-width="28" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M 512,248 C 408,248 334,324 334,424 C 334,544 470,670 512,716 C 554,670 690,544 690,424 C 690,324 616,248 512,248 Z" />
+      </g>
+    </mask>
+  </defs>
+  <g fill="#FFFFFF" mask="url(#dfws-mono-cut-dfwmaps)">
+    <rect width="1024" height="1024" />
+  </g>
+  <g fill="#FFFFFF">
+    <path fill-rule="evenodd" d="M 512,248 C 408,248 334,324 334,424 C 334,544 470,670 512,716 C 554,670 690,544 690,424 C 690,324 616,248 512,248 Z M 512,344 A 78,78 0 1,0 512.1,344 Z" />
+  </g>
+</svg>

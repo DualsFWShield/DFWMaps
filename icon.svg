@@ -1,44 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg-dfwmaps" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#171E2E"/>
-      <stop offset="55%" stop-color="#0C101A"/>
-      <stop offset="100%" stop-color="#06080E"/>
+    <linearGradient id="dfws-base-dfwmaps" x1="0" y1="0" x2="0" y2="1" gradientTransform="rotate(15 0.5 0.5)">
+      <stop offset="0%" stop-color="#1A1D24" />
+      <stop offset="100%" stop-color="#111318" />
     </linearGradient>
-    <radialGradient id="glow-dfwmaps" cx="50%" cy="38%" r="58%">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.34"/>
-      <stop offset="65%" stop-color="#22D3EE" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim-dfwmaps" x1="256" y1="12" x2="256" y2="500" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
-      <stop offset="35%" stop-color="#3B82F6" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    <linearGradient id="dfws-bevel-dfwmaps" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="shield-dfwmaps" x1="256" y1="54" x2="256" y2="462" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.03"/>
+    <filter id="dfws-fg-shadow-dfwmaps" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.28" />
+    </filter>
+        <linearGradient id="mp-back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2FA6A1" />
+      <stop offset="100%" stop-color="#1E7B78" />
     </linearGradient>
-    <linearGradient id="glyph-dfwmaps" x1="128" y1="110" x2="384" y2="400" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="38%" stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
+    <linearGradient id="mp-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#48D4CE" />
+      <stop offset="100%" stop-color="#22A8A3" />
+    </linearGradient>
+    <linearGradient id="mp-core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#D7F7F5" />
     </linearGradient>
   </defs>
-  <!-- Unified DFW Squircle Base -->
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg-dfwmaps)"/>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glow-dfwmaps)"/>
-  <rect x="19" y="19" width="474" height="474" rx="109" stroke="url(#rim-dfwmaps)" stroke-width="5"/>
-  <!-- Top Specular Horizon -->
-  <path d="M96 42 C176 28, 336 28, 416 42" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="4" stroke-linecap="round"/>
-  <!-- Inner DFW Shield Crest -->
-  <path d="M256 64 L408 118 V246 C408 344 338 418 256 448 C174 418 104 344 104 246 V118 Z"
-        fill="url(#shield-dfwmaps)" stroke="#3B82F6" stroke-opacity="0.52" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M256 80 L392 128 V244 C392 330 330 398 256 426 C182 398 120 330 120 244 V128 Z"
-        stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" stroke-linejoin="round"/>
-  <!-- App Emblem -->
-    <path d="M256 146 L340 326 L256 286 L172 326 Z" fill="url(#glyph-dfwmaps)" fill-opacity="0.28" stroke="url(#glyph-dfwmaps)" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M256 146 L256 286" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
-  <!-- Signature DFW Status Pip -->
-  <circle cx="256" cy="404" r="7" fill="#3B82F6"/>
+  <!-- Layer 1: Matte Graphite Squircle Base + 2px 8% Top Bevel -->
+  <path d="M 256,12 H 768 C 940,12 1012,84 1012,256 V 768 C 1012,940 940,1012 768,1012 H 256 C 84,1012 12,940 12,768 V 256 C 12,84 84,12 256,12 Z" fill="url(#dfws-base-dfwmaps)" stroke="url(#dfws-bevel-dfwmaps)" stroke-width="2" />
+  <!-- Layer 2: Symbol Back Plane (10% satin gradient, zero neon stroke) -->
+  <g>
+        <ellipse cx="512" cy="702" rx="184" ry="62" fill="none" stroke="url(#mp-back)" stroke-width="28" />
+  </g>
+  <!-- Layer 3: Symbol Foreground Plane (2.5D overlap + soft shadow dy=+8 blur=16 28% black + 12% top highlight) -->
+  <g filter="url(#dfws-fg-shadow-dfwmaps)">
+        <path d="M 512,248 C 408,248 334,324 334,424 C 334,544 470,670 512,716 C 554,670 690,544 690,424 C 690,324 616,248 512,248 Z" fill="url(#mp-front)" />
+    <path d="M 358,366 A 164,164 0 0,1 666,366" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3" stroke-linecap="round" />
+    <circle cx="512" cy="422" r="78" fill="url(#mp-core)" />
+  </g>
 </svg>

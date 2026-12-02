@@ -65,6 +65,7 @@ jobs:
               const svg = fs.readFileSync("icon.svg");
               await sharp(svg).resize(1024, 1024).png().toFile("assets/icon-only.png");
               await sharp(svg).resize(1024, 1024).png().toFile("assets/icon-foreground.png");
+              if (fs.existsSync("icon-monochrome.svg")) { await sharp(fs.readFileSync("icon-monochrome.svg")).resize(1024, 1024).png().toFile("assets/icon-monochrome.png"); }
               await sharp({ create: { width: 1024, height: 1024, channels: 4, background: "#0C101A" } }).png().toFile("assets/icon-background.png");
               const centered = await sharp(svg).resize(640, 640).png().toBuffer();
               await sharp({ create: { width: 2732, height: 2732, channels: 4, background: "#090D16" } })
@@ -81,16 +82,7 @@ jobs:
           if [ ! -d android ]; then npx cap add android; fi
           npx @capacitor/assets generate --android || true
           npx cap sync android
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/build.gradle";
-            let g = fs.readFileSync(p, "utf8");
-            const code = process.env.RUN_NUM || "1";
-            const name = "1.0." + code;
-            g = g.replace(/versionCode\s+\d+/, "versionCode " + code);
-            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"" + name + "\"");
-            fs.writeFileSync(p, g, "utf8");
-          '
+          node scripts/apply-dfws-android.js
 
       - name: Build & Sign Release APK
         env:
@@ -101,12 +93,15 @@ jobs:
         run: |
           chmod +x android/gradlew
           (cd android && ./gradlew assembleRelease --no-daemon)
+          EPHEMERAL="false"
           if [ -n "$SECRET_KEYSTORE_B64" ]; then
             printf '%s' "$SECRET_KEYSTORE_B64" | base64 --decode > release.keystore
             KS_PASS="$SECRET_KEYSTORE_PASSWORD"
             KS_ALIAS="$SECRET_KEY_ALIAS"
             KEY_PASS="$SECRET_KEY_PASSWORD"
           else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 non configuré : signature CI éphémère utilisée."
+            EPHEMERAL="true"
             keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 \
               -storepass dfws-ci-release -keypass dfws-ci-release -alias dfws-release \
               -keyalg RSA -keysize 2048 -validity 3650 \
@@ -138,5 +133,7 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: DFWMaps v1.0.${{ github.run_number }}
           make_latest: true
-          files: dist-android/*.apk
+          files: |
+            dist-android/*.apk
+            dist-android/release-meta.json
           generate_release_notes: true
