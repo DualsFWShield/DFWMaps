@@ -1,10 +1,18 @@
 {
-  "name": "dfw-maps",
-  "version": "1.0.0",
-  "type": "module",
-  "description": "Mon Maps - PWA cartographique et guidage GPS",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
-  }
+    "name":  "dfw-maps",
+    "version":  "1.0.0",
+    "type":  "module",
+    "description":  "Mon Maps - PWA cartographique et guidage GPS",
+    "scripts":  {
+                    "start":  "node server.js",
+                    "dev":  "node server.js",
+                    "sync:www":  "node scripts/sync-www.js"
+                },
+    "devDependencies":  {
+                            "@capacitor/core":  "^6.1.2",
+                            "@capacitor/cli":  "^6.1.2",
+                            "@capacitor/android":  "^6.1.2",
+                            "@capacitor/assets":  "^3.0.5",
+                            "sharp":  "^0.33.5"
+                        }
 }

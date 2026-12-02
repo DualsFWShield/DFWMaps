@@ -1,0 +1,142 @@
+name: Build DFWMaps Android APK (Capacitor)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - "README.md"
+      - "readme.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(ls -1 "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Sync web bundle into www/
+        run: |
+          if [ -f scripts/sync-www.js ]; then node scripts/sync-www.js; fi
+          if [ -f scripts/build.js ]; then node scripts/build.js; fi
+          test -f "www/index.html"
+
+      - name: Generate Capacitor adaptive icon PNGs from unified SVG
+        run: |
+          mkdir -p assets
+          node -e '
+            const fs = require("fs");
+            const sharp = require("sharp");
+            (async () => {
+              const svg = fs.readFileSync("icon.svg");
+              await sharp(svg).resize(1024, 1024).png().toFile("assets/icon-only.png");
+              await sharp(svg).resize(1024, 1024).png().toFile("assets/icon-foreground.png");
+              await sharp({ create: { width: 1024, height: 1024, channels: 4, background: "#0C101A" } }).png().toFile("assets/icon-background.png");
+              const centered = await sharp(svg).resize(640, 640).png().toBuffer();
+              await sharp({ create: { width: 2732, height: 2732, channels: 4, background: "#090D16" } })
+                .composite([{ input: centered, gravity: "center" }])
+                .png()
+                .toFile("assets/splash.png");
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Prepare Capacitor Android project & icons
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx @capacitor/assets generate --android || true
+          npx cap sync android
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/build.gradle";
+            let g = fs.readFileSync(p, "utf8");
+            const code = process.env.RUN_NUM || "1";
+            const name = "1.0." + code;
+            g = g.replace(/versionCode\s+\d+/, "versionCode " + code);
+            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"" + name + "\"");
+            fs.writeFileSync(p, g, "utf8");
+          '
+
+      - name: Build & Sign Release APK
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          if [ -n "$SECRET_KEYSTORE_B64" ]; then
+            printf '%s' "$SECRET_KEYSTORE_B64" | base64 --decode > release.keystore
+            KS_PASS="$SECRET_KEYSTORE_PASSWORD"
+            KS_ALIAS="$SECRET_KEY_ALIAS"
+            KEY_PASS="$SECRET_KEY_PASSWORD"
+          else
+            keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 \
+              -storepass dfws-ci-release -keypass dfws-ci-release -alias dfws-release \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=DFWMaps, OU=DFWS, O=DualsFWShield, L=Brussels, C=BE"
+            KS_PASS="dfws-ci-release"
+            KS_ALIAS="dfws-release"
+            KEY_PASS="dfws-ci-release"
+          fi
+          mkdir -p dist-android
+          RAW_APK="$(ls -1 android/app/build/outputs/apk/release/*.apk | head -n 1)"
+          ZIPALIGN="$(ls -1 "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -n 1)"
+          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$ZIPALIGN" -f -p 4 "$RAW_APK" dist-android/aligned.apk
+          OUT_APK="dist-android/DFWMaps-v1.0.${{ github.run_number }}.apk"
+          "$APKSIGNER" sign --ks release.keystore --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" --out "$OUT_APK" dist-android/aligned.apk
+          "$APKSIGNER" verify "$OUT_APK"
+          rm -f dist-android/aligned.apk release.keystore
+          ls -lh dist-android/
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DFWMaps-android-apk
+          path: dist-android/*.apk
+
+      - name: Publish GitHub Release (Latest APK)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: DFWMaps v1.0.${{ github.run_number }}
+          make_latest: true
+          files: dist-android/*.apk
+          generate_release_notes: true
