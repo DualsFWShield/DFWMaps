@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="fr" data-theme="auto">
+<html
+  lang="fr"
+  data-theme="auto"
+  data-dfws-app="monmaps"
+  data-dfws-default-style="liquid-glass"
+  data-dfws-default-preset="deep-ocean"
+>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mon Maps · Navigation Cockpit 3D & Itinéraires Haute Précision</title>
+  <script>(function(){try{var r=document.documentElement,id=r.getAttribute('data-dfws-app')||'monmaps',s=JSON.parse(localStorage.getItem('dfws_theme_v1_'+id)||localStorage.getItem('dfws_theme_v1_shared')||'{}');r.setAttribute('data-dfws-style',s.style||r.getAttribute('data-dfws-default-style')||'liquid-glass');r.setAttribute('data-dfws-preset',s.preset||r.getAttribute('data-dfws-default-preset')||'deep-ocean');if(s.preset==='light'){r.setAttribute('data-dfws-scheme','light');r.setAttribute('data-theme','light');}}catch(_){}})();</script>
   <meta name="description" content="Navigation GPS pure et ultra-fluide : OpenFreeMap 3D, multi-itinéraires interactifs, cockpit de conduite avec guidage de voies et compteur de vitesse.">
   <meta name="theme-color" content="#090d16">
   <meta name="color-scheme" content="light dark">
@@ -23,7 +30,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="https://ui.dualsfwshield.be/DFWS-Core/css/dfws-core.css" crossorigin="anonymous">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="dfws-adapter.css">
 </head>
 <body>
   <!-- Conteneur Carte Plein Écran -->
@@ -54,6 +63,9 @@
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
+      </button>
+      <button id="btn-dfwmaps-switcher" class="icon-btn-search" type="button" aria-label="Suite DFWApps" title="Suite DFWApps">
+        <span aria-hidden="true" style="font-size:15px; line-height:1;">⊞</span>
       </button>
       <button id="open-directions-btn" class="btn-directions-shortcut" type="button" title="Planifier un trajet">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -711,6 +723,15 @@
             </span>
           </label>
         </div>
+
+        <!-- 4. Apparence & Thème DFWS -->
+        <div class="settings-section">
+          <div class="section-title-row">
+            <span class="section-badge">DFWS-Core</span>
+            <h3>Apparence &amp; Thème</h3>
+          </div>
+          <div id="dfwmaps-dfws-appearance"></div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -788,10 +809,11 @@
   <script src="piper-tts.js"></script>
   <script src="client-router.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="dfws-bridge.js"></script>
   <script>
     if("serviceWorker" in navigator){
       window.addEventListener("load",()=>{
-        navigator.serviceWorker.register("sw.js?v=22").then(r=>r.update()).catch(()=>{});
+        navigator.serviceWorker.register("sw.js?v=23").then(r=>r.update()).catch(()=>{});
       });
     }
   </script>

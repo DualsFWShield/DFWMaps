@@ -1,0 +1,126 @@
+/* ==========================================================================
+   dfws-adapter.css — DFWS-Core Integration Layer for MonMaps (DFWMaps)
+   Preserves MapLibre GL 3D canvas while unifying UI chrome & settings with DFWS.
+   ========================================================================== */
+
+:root[data-dfws-app="monmaps"] {
+  --dfws-z-backdrop: 8950;
+  --dfws-z-modal: 9000;
+  --dfws-z-switcher: 9200;
+  --dfws-z-toast: 9400;
+}
+
+:root[data-dfws-app="monmaps"],
+:root[data-dfws-app="monmaps"][data-theme="dark"],
+:root[data-dfws-app="monmaps"][data-theme="light"] {
+  --bg-app: var(--dfws-bg);
+  --surface: var(--dfws-surface-glass);
+  --surface-solid: var(--dfws-surface);
+  --surface-translucent: var(--dfws-surface-glass);
+  --surface-subtle: var(--dfws-surface-2);
+  --surface-hover: var(--dfws-surface-hover);
+  --surface-active: var(--dfws-surface-hover);
+
+  --ink: var(--dfws-text);
+  --ink-secondary: var(--dfws-text-secondary);
+  --ink-muted: var(--dfws-text-muted);
+  --ink-subtle: var(--dfws-text-muted);
+
+  --border: var(--dfws-border);
+  --border-strong: var(--dfws-border-strong);
+  --border-glass: var(--dfws-border-strong);
+
+  --primary: var(--dfws-accent);
+  --primary-hover: color-mix(in srgb, var(--dfws-accent) 85%, #ffffff);
+  --primary-glow: var(--dfws-accent-soft);
+  --primary-gradient: linear-gradient(135deg, var(--dfws-accent) 0%, var(--dfws-accent-secondary) 100%);
+
+  --radius-sm: var(--dfws-radius-sm);
+  --radius-md: var(--dfws-radius-md);
+  --radius-lg: var(--dfws-radius-card);
+  --radius-xl: var(--dfws-radius-lg);
+}
+
+:root[data-dfws-app="monmaps"] body {
+  font-family: var(--dfws-font-main);
+}
+
+/* Liquid Glass */
+:root[data-dfws-app="monmaps"][data-dfws-style="liquid-glass"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="liquid-glass"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="liquid-glass"] .layers-sheet,
+:root[data-dfws-app="monmaps"][data-dfws-style="liquid-glass"] #navbar {
+  background: var(--dfws-lg-surface-strong, var(--dfws-surface-glass));
+  border-color: var(--dfws-lg-border-chrome, var(--dfws-border-strong));
+  backdrop-filter: var(--dfws-lg-blur, blur(22px) saturate(185%));
+  -webkit-backdrop-filter: var(--dfws-lg-blur, blur(22px) saturate(185%));
+  box-shadow: var(--dfws-lg-specular), var(--dfws-lg-shadow);
+}
+
+/* Standard */
+:root[data-dfws-app="monmaps"][data-dfws-style="standard"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="standard"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="standard"] .layers-sheet,
+:root[data-dfws-app="monmaps"][data-dfws-style="standard"] #navbar {
+  background: var(--dfws-surface);
+  border-color: var(--dfws-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--dfws-shadow-md);
+}
+
+/* Nothing OS */
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] .layers-sheet,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] .category-chip,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] #navbar {
+  background: #121212 !important;
+  border: 1px solid #262626 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"][data-dfws-scheme="light"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"][data-dfws-scheme="light"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"][data-dfws-scheme="light"] .layers-sheet,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"][data-dfws-scheme="light"] .category-chip,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"][data-dfws-scheme="light"] #navbar {
+  background: #f5f5f5 !important;
+  border-color: #d4d4d4 !important;
+}
+
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] h2,
+:root[data-dfws-app="monmaps"][data-dfws-style="nothing"] h3 {
+  font-family: var(--dfws-font-display) !important;
+}
+
+/* Flat */
+:root[data-dfws-app="monmaps"][data-dfws-style="flat"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="flat"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="flat"] .layers-sheet,
+:root[data-dfws-app="monmaps"][data-dfws-style="flat"] #navbar {
+  background: var(--dfws-surface) !important;
+  border: 1.5px solid var(--dfws-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Neon */
+:root[data-dfws-app="monmaps"][data-dfws-style="neon"] .search-input-pill,
+:root[data-dfws-app="monmaps"][data-dfws-style="neon"] .modal-card,
+:root[data-dfws-app="monmaps"][data-dfws-style="neon"] #navbar {
+  border-color: color-mix(in srgb, var(--dfws-accent) 50%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--dfws-accent) 22%, transparent);
+}
+
+#dfwmaps-dfws-appearance .dfws-settings {
+  gap: 12px;
+}
+
+#dfwmaps-dfws-appearance .dfws-settings-section {
+  background: var(--dfws-surface-2);
+  border-color: var(--dfws-border);
+}

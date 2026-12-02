@@ -1,5 +1,5 @@
-const VERSION = "mon-maps-v22";
-const TILE_CACHE = "mon-maps-tiles-v22";
+const VERSION = "mon-maps-v23";
+const TILE_CACHE = "mon-maps-tiles-v23";
 const SHELL_CACHE = VERSION;
 const MAX_TILES = 950;
 
@@ -7,6 +7,8 @@ const SHELL = [
   "./",
   "index.html",
   "style.css",
+  "dfws-adapter.css",
+  "dfws-bridge.js",
   "piper-tts.js",
   "client-router.js",
   "app.js",
@@ -17,7 +19,7 @@ const SHELL = [
   "icons/icon-maskable-512.png",
 ];
 
-const LIB_HOSTS = ["unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com"];
+const LIB_HOSTS = ["unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com", "ui.dualsfwshield.be"];
 const TILE_HOSTS = [
   "openstreetmap.org",
   "openstreetmap.fr",
