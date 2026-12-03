@@ -1,6 +1,9 @@
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const ANDROID_MAIN = path.join(ROOT, 'android', 'app', 'src', 'main');
 const JAVA_DIR = path.join(ANDROID_MAIN, 'java', 'be', 'dualsfwshield', 'dfwmaps');
@@ -204,7 +207,7 @@ if (fs.existsSync(MANIFEST_PATH)) {
     manifest = manifest.replace('</activity>', deepFilter + '\n        </activity>');
   }
   if (!manifest.includes('<queries>')) {
-    const pkgs = ["be.dualsfwshield.dfwstore","be.beerdex.app.online","be.beerdex.app.offline","co.median.android.yeenpjz","com.dualsfwshield.dfwatch","org.dfwol.app","be.dualsfwshield.dfwshare","be.dualsfwshield.dfwmaps","be.dualsfwshield.dfwvoid","be.dualsfwshield.dfwupdown","be.dualsfwshield.dfwcode","be.dualsfwshield.dfwblur","be.dualsfwshield.dfwchess","be.dualsfwshield.dfwspotify","be.dualsfwshield.dfwprofiler","be.dualsfwshield.dfwpersona"].map((id) => `        <package android:name="${id}" />`).join('\n');
+    const pkgs = ["be.dualsfwshield.dfwstore","be.beerdex.app.online","be.beerdex.app.offline","co.median.android.yeenpjz","com.dualsfwshield.dfwatch","org.dfwol.app","be.dualsfwshield.dfwshare","be.dualsfwshield.dfwmaps","be.dualsfwshield.dfwvoid","be.dualsfwshield.dfwupdown","be.dualsfwshield.dfwcode","be.dualsfwshield.dfwblur","be.dualsfwshield.dfwchess","be.dualsfwshield.dfwbureacracy","be.dualsfwshield.dfwmeteo","be.dualsfwshield.dfwspotify","be.dualsfwshield.dfwprofiler","be.dualsfwshield.dfwpersona"].map((id) => `        <package android:name="${id}" />`).join('\n');
     manifest = manifest.replace('</manifest>', `\n    <queries>\n${pkgs}\n        <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent>\n    </queries>\n</manifest>`);
   }
   fs.writeFileSync(MANIFEST_PATH, manifest, 'utf8');

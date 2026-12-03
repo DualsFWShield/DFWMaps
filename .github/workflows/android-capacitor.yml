@@ -58,7 +58,7 @@ jobs:
       - name: Generate Capacitor adaptive icon PNGs from unified SVG
         run: |
           mkdir -p assets
-          node -e '
+          node --input-type=commonjs -e '
             const fs = require("fs");
             const sharp = require("sharp");
             (async () => {
@@ -81,8 +81,34 @@ jobs:
         run: |
           if [ ! -d android ]; then npx cap add android; fi
           npx @capacitor/assets generate --android || true
+          node --input-type=commonjs -e '
+            const fs = require("fs");
+            const path = require("path");
+            const sharp = require("sharp");
+            (async () => {
+              if (!fs.existsSync("icon-monochrome.svg")) return;
+              const mono = fs.readFileSync("icon-monochrome.svg");
+              const densities = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
+              for (const [d, size] of Object.entries(densities)) {
+                const dir = path.join("android/app/src/main/res", "mipmap-" + d);
+                fs.mkdirSync(dir, { recursive: true });
+                await sharp(mono).resize(size, size).png().toFile(path.join(dir, "ic_launcher_monochrome.png"));
+                const bgOut = path.join(dir, "ic_launcher_background.png");
+                if (!fs.existsSync(bgOut)) {
+                  await sharp({ create: { width: size, height: size, channels: 4, background: "#0C101A" } }).png().toFile(bgOut);
+                }
+              }
+              const xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <background android:drawable=\"@mipmap/ic_launcher_background\" />\n  <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n  <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />\n</adaptive-icon>\n";
+              const anydpi = "android/app/src/main/res/mipmap-anydpi-v26";
+              fs.mkdirSync(anydpi, { recursive: true });
+              for (const f of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
+                fs.writeFileSync(path.join(anydpi, f), xml);
+              }
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
           npx cap sync android
           node scripts/apply-dfws-android.js
+          test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png
 
       - name: Build & Sign Release APK
         env:
@@ -115,9 +141,25 @@ jobs:
           ZIPALIGN="$(ls -1 "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -n 1)"
           APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           "$ZIPALIGN" -f -p 4 "$RAW_APK" dist-android/aligned.apk
-          OUT_APK="dist-android/DFWMaps-v1.0.${{ github.run_number }}.apk"
+          APK_NAME="DFWMaps-v1.0.${{ github.run_number }}.apk"
+          OUT_APK="dist-android/$APK_NAME"
           "$APKSIGNER" sign --ks release.keystore --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" --out "$OUT_APK" dist-android/aligned.apk
           "$APKSIGNER" verify "$OUT_APK"
+          CERT_SHA256=$("$APKSIGNER" verify --print-certs "$OUT_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+          VCODE=$((100 + ${{ github.run_number }}))
+          node --input-type=commonjs -e "
+            const fs = require('fs');
+            fs.writeFileSync('dist-android/release-meta.json', JSON.stringify({
+              appId: 'dfwmaps',
+              packageId: 'be.dualsfwshield.dfwmaps',
+              versionCode: $VCODE,
+              versionName: '1.0.${{ github.run_number }}',
+              apkName: '$APK_NAME',
+              certSha256: '$CERT_SHA256',
+              ephemeralSignature: $EPHEMERAL,
+              builtAt: new Date().toISOString()
+            }, null, 2));
+          "
           rm -f dist-android/aligned.apk release.keystore
           ls -lh dist-android/
 
@@ -125,7 +167,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DFWMaps-android-apk
-          path: dist-android/*.apk
+          path: dist-android/*
 
       - name: Publish GitHub Release (Latest APK)
         uses: softprops/action-gh-release@v2
