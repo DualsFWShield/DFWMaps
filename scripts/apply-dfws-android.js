@@ -22,15 +22,27 @@ fs.writeFileSync(
   path.join(JAVA_DIR, 'DFWSLauncherPlugin.java'),
   `package be.dualsfwshield.dfwmaps;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "DFWSLauncher")
 public class DFWSLauncherPlugin extends Plugin {
@@ -137,6 +149,111 @@ public class DFWSLauncherPlugin extends Plugin {
             }
         }
         call.reject("App not installed and no fallback URL");
+    }
+
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        String rawName = call.getString("filename", "dfws-export.json");
+        String mimeType = call.getString("mimeType", "application/octet-stream");
+        String data = call.getString("data", "");
+        String encoding = call.getString("encoding", "utf8");
+
+        if (data == null) {
+            call.reject("Missing file data");
+            return;
+        }
+
+        String safeName = new File(rawName != null ? rawName : "dfws-export.json").getName()
+            .replace('/', '_')
+            .replace('\\\\', '_')
+            .trim();
+        if (safeName.isEmpty()) {
+            safeName = "dfws-export.json";
+        }
+
+        byte[] bytes;
+        try {
+            if ("base64".equalsIgnoreCase(encoding)) {
+                String cleanB64 = data;
+                int commaIdx = cleanB64.indexOf(',');
+                if (cleanB64.startsWith("data:") && commaIdx != -1) {
+                    cleanB64 = cleanB64.substring(commaIdx + 1);
+                }
+                bytes = Base64.decode(cleanB64, Base64.DEFAULT);
+            } else {
+                bytes = data.getBytes(StandardCharsets.UTF_8);
+            }
+        } catch (Throwable err) {
+            call.reject("Failed to encode file data", err.getMessage());
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                ContentResolver resolver = getContext().getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri != null) {
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) {
+                            throw new IOException("Unable to open MediaStore output stream");
+                        }
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    resolver.update(uri, done, null, null);
+
+                    JSObject ret = new JSObject();
+                    ret.put("saved", true);
+                    ret.put("mode", "downloads");
+                    ret.put("filename", safeName);
+                    ret.put("uri", uri.toString());
+                    call.resolve(ret);
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // Fall back to FileProvider share sheet below
+            }
+        }
+
+        try {
+            File outDir = new File(getContext().getCacheDir(), "exports");
+            if (!outDir.exists()) {
+                outDir.mkdirs();
+            }
+            File outFile = new File(outDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            Uri shareUri = FileProvider.getUriForFile(
+                getContext(),
+                getContext().getPackageName() + ".fileprovider",
+                outFile
+            );
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType(mimeType);
+            shareIntent.putExtra(Intent.EXTRA_STREAM, shareUri);
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent chooser = Intent.createChooser(shareIntent, safeName);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("mode", "share");
+            ret.put("filename", safeName);
+            call.resolve(ret);
+        } catch (Throwable err) {
+            call.reject("Unable to save or share file", err.getMessage());
+        }
     }
 
     private boolean isPkgInstalled(PackageManager pm, String p) {

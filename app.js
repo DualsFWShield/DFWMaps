@@ -1973,11 +1973,19 @@ ${trkPts}
   </trk>
 </gpx>`;
 
+  const filename = `mon-maps-${state.mode}-${Date.now()}.gpx`;
+  const nativeSaver = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.DFWSLauncher?.saveFile;
+  if (typeof nativeSaver === "function") {
+    nativeSaver({ filename, mimeType: "application/gpx+xml", data: gpx, encoding: "utf8" })
+      .then(() => showToast("📥 Fichier GPX téléchargé !"))
+      .catch(() => showToast("Erreur lors de l'export GPX."));
+    return;
+  }
   const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `mon-maps-${state.mode}-${Date.now()}.gpx`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
