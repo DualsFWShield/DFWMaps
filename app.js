@@ -134,8 +134,34 @@ function getFavorite(key) {
   }
 }
 
+function syncDFWMapsNativeWidget() {
+  try {
+    const plugin = window.Capacitor?.Plugins?.DFWWidget;
+    if (!plugin?.updateWidget) return;
+    const r = state.activeRoute;
+    const hist = getSearchHistory();
+    const homeFav = getFavorite('home');
+    const workFav = getFavorite('work');
+    const dest = r
+      ? (hist[0]?.label || 'Itinéraire actif')
+      : (hist[0]?.label || homeFav?.label || workFav?.label || 'Navigation 3D prête');
+    const mins = r?.duration ? Math.max(1, Math.round(r.duration / 60)) : 0;
+    const km = r?.distance ? (r.distance / 1000).toFixed(1) : '';
+    const speedVal = Math.max(0, Math.round(Number(state.currentSpeedKmh || 0)));
+    plugin.updateWidget({
+      destination: dest,
+      etaLabel: mins ? `${mins} min` : '-- min',
+      etaShort: mins ? `${mins}M` : '--',
+      distanceLabel: km ? `${km} km` : '-- km',
+      speedLabel: `${speedVal} km/h`,
+      speedKmh: speedVal
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 function saveFavorite(key, pt) {
   safeStorage.setItem(`mon_maps_fav_${key}`, JSON.stringify(pt));
+  syncDFWMapsNativeWidget();
 }
 
 /* ---------- Helper d'application de style fiable & persistance du tracé ---------- */
@@ -1646,6 +1672,7 @@ async function computeRoutes() {
     state.routeCandidates = { fastest, shortest, eco, nohighway };
     state.routeModes = routes?.modes || {};
     state.activeRoute = state.routeCandidates[state.criterion] || fastest;
+    syncDFWMapsNativeWidget();
   } catch (err) {
     say(err?.message && err.message.length < 90 ? err.message : "Aucun itinéraire routier trouvé.");
     return;
@@ -3090,3 +3117,9 @@ function handleInitialUrlParams() {
 }
 
 map.once("load", handleInitialUrlParams);
+
+setTimeout(syncDFWMapsNativeWidget, 1200);
+setInterval(syncDFWMapsNativeWidget, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') syncDFWMapsNativeWidget();
+});
