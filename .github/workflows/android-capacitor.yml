@@ -146,6 +146,7 @@ jobs:
           "$APKSIGNER" sign --ks release.keystore --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" --out "$OUT_APK" dist-android/aligned.apk
           "$APKSIGNER" verify "$OUT_APK"
           CERT_SHA256=$("$APKSIGNER" verify --print-certs "$OUT_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+          APK_SHA256=$(sha256sum "$OUT_APK" | awk '{print CERT_SHA256=$("$APKSIGNER" verify --print-certs "$OUT_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')}')
           VCODE=$((100 + ${{ github.run_number }}))
           node --input-type=commonjs -e "
             const fs = require('fs');
@@ -155,6 +156,7 @@ jobs:
               versionCode: $VCODE,
               versionName: '1.0.${{ github.run_number }}',
               apkName: '$APK_NAME',
+              apkSha256: '$APK_SHA256',
               certSha256: '$CERT_SHA256',
               ephemeralSignature: $EPHEMERAL,
               builtAt: new Date().toISOString()

@@ -107,3 +107,29 @@ DFWSEngine.onChange((nextState) => {
     _syncing = false;
   }
 });
+
+// Sync DFWMaps cockpit telemetry to Android Home-Screen Widget & Nothing Glyph Toy
+function syncDFWMapsWidget() {
+  try {
+    const plugin = window.Capacitor?.Plugins?.DFWWidget;
+    if (!plugin?.updateWidget) return;
+    const destInput = document.querySelector('#search-input, #destination-input, input[type="search"]');
+    const etaEl = document.querySelector('#eta-display, .nav-eta');
+    const distEl = document.querySelector('#dist-display, .nav-distance');
+    const speedEl = document.querySelector('#speed-display, .cockpit-speed');
+    const speedVal = parseInt(speedEl?.textContent || '0', 10) || 0;
+    const etaLabel = etaEl?.textContent?.trim() || '-- min';
+    plugin.updateWidget({
+      destination: destInput?.value?.trim() || 'Navigation 3D prête',
+      etaLabel,
+      etaShort: etaLabel.replace(/\s+/g, ''),
+      distanceLabel: distEl?.textContent?.trim() || '-- km',
+      speedLabel: `${speedVal} km/h`,
+      speedKmh: speedVal
+    }).catch(() => {});
+  } catch (_) {}
+}
+setInterval(syncDFWMapsWidget, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') syncDFWMapsWidget();
+});
